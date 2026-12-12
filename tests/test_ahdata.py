@@ -27,17 +27,26 @@ def test_неизвестный_датасет() -> None:
     from fw.sources.ahdata import AhDataClient, AhDataError
 
     c = AhDataClient()
-    with pytest.raises(AhDataError, match=r'Формат <assets>\.<tf>'):
+    with pytest.raises(AhDataError, match="Формат"):
         c.dataset_months("nonsense")
-    with pytest.raises(AhDataError, match=r'Формат <assets>\.<tf>'):
-        c.list_files("also.nonsense")
+    with pytest.raises(AhDataError, match="таймфрейм"):
+        c.list_files("stocks.tradestats.5min_x")
+
+
+def test_имена_датасетов() -> None:
+    from fw.sources.ahdata import AhDataError, ahdata_dataset_name
+
+    assert ahdata_dataset_name("tradestats", "stocks", "5min") == "stocks.tradestats.5min"
+    assert ahdata_dataset_name("candles", "stocks", "1d") == "stocks.candles.1d"
+    with pytest.raises(AhDataError):
+        ahdata_dataset_name("tradestats", "stocks", "1min")  # только 5min/1d
 
 
 def test_список_доступных_сочетаний() -> None:
-    from fw.sources.ahdata import DATASET_COMBINATIONS
+    from fw.sources.ahdata import DATASET_ASSETS
 
-    assert "stocks.1h" in DATASET_COMBINATIONS["candles"]
-    assert "futures.5min" in DATASET_COMBINATIONS["tradestats"]
+    assert "1h" in DATASET_ASSETS["candles"]["stocks"]
+    assert DATASET_ASSETS["tradestats"]["futures"] == {"5min", "1d"}
 
 
 def _csv_bytes(columns: list[str], rows: list[list]) -> bytes:

@@ -13,7 +13,10 @@
   hhi:         stocks/fx/futures {1d}
   tradestats/orderstats/obstats: stocks и futures {5min,1d}
 
-Название датасета = <assets>.<tf>, например stocks.1h, futures.5min.
+Имя датасета в API = <asset>.<dataset>.<tf> (из JS сайта: fullDatasetPath =
+`${assetType}.${datasetType}.${validTimeframes[0]}`), например
+stocks.tradestats.5min, futures.candles.1d. Хелпер ahdata_dataset_name()
+строит имя из тройки.
 
 ВАЖНО: аутентификация отправяет MOEX_ALGOPACK_KEY на ahdata.ru — сторонний
 сервис. Реальные запросы выполняются только после явного согласия
@@ -34,19 +37,37 @@ if TYPE_CHECKING:
 
 BASE = "https://ahdata.ru"
 
-DATASET_COMBINATIONS: dict[str, list[str]] = {
-    "candles": ["stocks.1min", "stocks.5min", "stocks.10min", "stocks.15min",
-                "stocks.30min", "stocks.1h", "stocks.1d", "futures.5min", "futures.1d"],
-    "futoi": ["futures.5min", "futures.1d"],
-    "hhi": ["stocks.1d", "fx.1d", "futures.1d"],
-    "tradestats": ["stocks.5min", "stocks.1d", "futures.5min", "futures.1d"],
-    "orderstats": ["stocks.5min", "stocks.1d", "futures.5min", "futures.1d"],
-    "obstats": ["stocks.5min", "stocks.1d", "futures.5min", "futures.1d"],
-}
-
-
 class AhDataError(RuntimeError):
     """Понятные ошибки источника ahdata."""
+
+
+def ahdata_dataset_name(dataset_type: str, asset: str, tf: str) -> str:
+    """Имя датасета API: <asset>.<dataset_type>.<tf>, напр. stocks.tradestats.5min."""
+    asset = asset.lower()
+    tf = tf.lower()
+    if dataset_type.lower() not in DATASET_ASSETS:
+        raise AhDataError(
+            f"Неизвестный тип датасета '{dataset_type}'. Доступно: {sorted(DATASET_ASSETS)}"
+        )
+    available = DATASET_ASSETS[dataset_type.lower()][asset]
+    if tf not in available:
+        raise AhDataError(
+            f"{dataset_type}/{asset}: таймфрейм '{tf}' не доступен. Есть: {sorted(available)}"
+        )
+    return f"{asset}.{dataset_type}.{tf}"
+
+
+DATASET_ASSETS: dict[str, dict[str, set[str]]] = {
+    "candles": {
+        "stocks": {"1min", "5min", "10min", "15min", "30min", "1h", "1d"},
+        "futures": {"5min", "1d"},
+    },
+    "futoi": {"futures": {"5min", "1d"}},
+    "hhi": {"stocks": {"1d"}, "fx": {"1d"}, "futures": {"1d"}},
+    "tradestats": {"stocks": {"5min", "1d"}, "futures": {"5min", "1d"}},
+    "orderstats": {"stocks": {"5min", "1d"}, "futures": {"5min", "1d"}},
+    "obstats": {"stocks": {"5min", "1d"}, "futures": {"5min", "1d"}},
+}
 
 
 @dataclass
@@ -67,7 +88,7 @@ class AhDataClient:
 
     @property
     def authenticated(self) -> bool:
-        return bool(list(self._jar))
+        return any(c.name == "session" for c in self._jar)
 
     # --- внутренний транспорт ------------------------------------------------
     def _get(self, path: str, headers: dict[str, str] | None = None) -> Any:
@@ -78,7 +99,13 @@ class AhDataClient:
 
     def _get_json(self, path: str, headers: dict[str, str] | None = None) -> Any:
         resp = self._get(path, headers)
-        payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+        text = resp.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as e:
+            raise AhDataError(
+                f"ahdata {path}: ответ не JSON (обычно это значит, что сессия потеряна)"
+            ) from e
         return payload
 
     # --- публичный API --------------------------------------------------------
@@ -97,16 +124,23 @@ class AhDataClient:
                 "Отправка ключа на ahdata.ru требует явного согласия пользователя: "
                 "AhDataClient(allow_send_key=True). Фактических запросов не выполнялось."
             )
-        data = urllib.parse.urlencode({"token": key}).encode()
+        data = urllib.parse.urlencode({"jwt_token": key}).encode()
         req = urllib.request.Request(  # noqa: S310 — всегда https://{BASE}
             f"{BASE}/authenticate", data=data, method="POST", headers={}
         )
         self._opener.open(req, timeout=120)  # сессия остаётся в cookiejar
+        if not self.authenticated:
+            raise AhDataError(
+                "ahdata: аутентификация не принята — сессионная cookie не получена. "
+                "Проверьте validity ключа AlgoPack."
+            )
 
     def dataset_months(self, dataset: str) -> list[str]:
         """Список доступных месяцев датасета, например ['2024-01', ...]."""
         _check_dataset(dataset)
         payload = self._get_json(f"/api/dataset_months/{urllib.parse.quote(dataset)}")
+        if isinstance(payload, dict) and "months" in payload:
+            return [str(m) for m in payload["months"]]
         return list(payload)
 
     def list_files(self, dataset: str) -> list[dict[str, Any]]:
@@ -123,7 +157,7 @@ class AhDataClient:
             f"&year_month={urllib.parse.quote(year_month)}"
         )
         url = payload.get("download_url")
-        if not payload.get("success") or not url:
+        if not url:
             raise AhDataError(f"ahdata /download не дал URL: {str(payload)[:200]}")
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -137,10 +171,72 @@ class AhDataClient:
         return target
 
 
+def download_files_by_ids(ids: list[int], out_path: Path, client: AhDataClient) -> Path:
+    """Скачуть выбранные архивы (одним zip) в out_path. Только https."""
+    query = "&".join(f"file_ids={i}" for i in ids) or f"file_ids={ids[0]}"
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    url = None
+    with client._get(f"/download?{query}") as resp:
+        ctype = resp.headers.get("Content-Type", "")
+        if "json" in ctype:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+            entries = payload.get("downloads", [])
+            if not entries:
+                raise AhDataError(f"ahdata /download не дал ссылок: {str(payload)[:200]}")
+            downloaded: list[Path] = []
+            for entry in entries:
+                target = out_path.with_name(str(entry.get("filename", out_path.name)))
+                url = entry.get("download_url")
+                if not url:
+                    raise AhDataError(f"ahdata: нет download_url у {entry}")
+                _stream_to(url, target)
+                downloaded.append(target)
+            return downloaded[0] if downloaded else out_path
+        else:
+            # поток напрямую
+            tmp = out_path.with_suffix(".part")
+            with tmp.open("wb") as fh:
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+            tmp.replace(out_path)
+            return out_path
+    raise AhDataError("ahdata: непредвиденный формат ответа /download")
+
+
+
+def _stream_to(url: str, target: Path, timeout: int = 1800) -> Path:
+    if not str(url).startswith("https://"):
+        raise AhDataError(f"ahdata: неожиданный протокол ссылки {str(url)[:40]}…")
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(target.suffix + ".part")
+    req = urllib.request.Request(  # noqa: S310 — https проверен выше
+        url, headers={"User-Agent": "fw-research/0.1"}
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp, tmp.open("wb") as fh:  # noqa: S310 — https проверен
+        while True:
+            chunk = resp.read(1 << 20)
+            if not chunk:
+                break
+            fh.write(chunk)
+    tmp.replace(target)
+    return target
+
+
 def _check_dataset(dataset: str) -> None:
-    known = {c for combos in DATASET_COMBINATIONS.values() for c in combos}
-    if dataset not in known:
+    parts = dataset.split(".")
+    if len(parts) != 3 or dataset != ahdata_dataset_name(parts[1], parts[0], parts[2]):
+        known = sorted(
+            ahdata_dataset_name(dt, a, tf)
+            for dt, assets in DATASET_ASSETS.items()
+            for a, tfs in assets.items()
+            for tf in tfs
+        )
         raise AhDataError(
             f"Неизвестный датасет ahdata '{dataset}'. "
-            f"Формат <assets>.<tf>; известные: {sorted(known)}"
+            f"Формат <asset>.<dataset_type>.<tf>; известные: {known[:8]}…"
         )
