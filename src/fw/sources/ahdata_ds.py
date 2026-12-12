@@ -65,10 +65,20 @@ def _standardize_supercandel(raw: pd.DataFrame) -> pd.DataFrame:
 
     times = raw.get("tradetime", "00:00")
     ts = pd.to_datetime(raw["tradedate"].astype(str) + " " + times.astype(str))
-    out = pd.DataFrame({"timestamp": ts, "ticker": raw["ticker"]})
+    if "asset_code" in raw.columns:
+        # фьючерсы: стандартный ticker = базовый актив, secid = контракт (роллы)
+        ticker_col = raw["asset_code"].fillna(raw["ticker"])
+        secid = raw["ticker"]
+    else:
+        ticker_col = raw["ticker"]
+        secid = pd.Series(pd.NA, index=raw.index, dtype=object)
+    out = pd.DataFrame({"timestamp": ts, "ticker": ticker_col, "secid": secid})
     for src, dst in _SUPER_CANDLE_MAP.items():
         if src in raw.columns:
             out[dst] = pd.to_numeric(raw[src], errors="coerce")
+    for extra_col in ("im", "oi_open", "oi_high", "oi_low", "oi_close"):
+        if extra_col in raw.columns:
+            out[extra_col] = pd.to_numeric(raw[extra_col], errors="coerce")
     if "volume" not in out.columns:
         raise ValueError("ahdata: в суперсвечах нет объёма (vol)")
     return out
@@ -107,29 +117,36 @@ class AhDataDS:
         )
         if not files:
             raise ValueError(f"В {p.resolve()} нет архивов CSV/gz/zip")
-        frames_raw = [read_archive(f) for f in files]
-        is_supercandel = all("pr_close" in f.columns for f in frames_raw)
-        if is_supercandel:
-            data = pd.concat(
-                [_standardize_supercandel(r) for r in frames_raw],
-                ignore_index=True,
-            )
-            data = data.drop(columns=[c for c in (_ANON_COL,) if c in data.columns])
-        else:
-            raw = pd.concat(frames_raw, ignore_index=True)
-            rename = {c: _ALIASES.get(c, c) for c in raw.columns}
-            data = raw.rename(columns=rename)
+        wanted = ["tradedate", "tradetime", "ticker", "asset_code", "pr_open", "pr_high",
+                  "pr_low", "pr_close", "vol", "val", "trades", "pr_vwap", "disb",
+                  "pr_vwap_b", "pr_vwap_s", "pr_std", "pr_change", "trades_b", "trades_s",
+                  "vol_b", "vol_s", "val_b", "val_s", "im", "oi_open", "oi_high",
+                  "oi_low", "oi_close"]
+        # фильтруем каждый файл сразу: полные фьючерсные фреймы не держим в памяти
+        parts = []
+        for f in files:
+            raw = read_archive(f, usecols=wanted)
+            if "pr_close" not in raw.columns:
+                raise ValueError(
+                    f"{f.name}: это не суперсвечи (нет pr_close); укажите формат архива"
+                )
+            std = _standardize_supercandel(raw)
+            std = std.drop(columns=[c for c in (_ANON_COL,) if c in std.columns])
+            del raw
+            if tickers:
+                std = std[std["ticker"].isin(tickers)]
+            std["timestamp"] = pd.to_datetime(std["timestamp"])
+            if start:
+                tz = std["timestamp"].dt.tz
+                std = std[std["timestamp"] >= pd.Timestamp(start, tz=tz or None)]
+            if end:
+                tz = std["timestamp"].dt.tz
+                hi = pd.Timestamp(end, tz=tz or None) + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
+                std = std[std["timestamp"] <= hi]
+            if len(std):
+                parts.append(std.reset_index(drop=True))
+        data = pd.DataFrame() if not parts else pd.concat(parts, ignore_index=True)
         validate_standard(data)
-        if tickers:
-            data = data[data["ticker"].isin(tickers)]
-        data["timestamp"] = pd.to_datetime(data["timestamp"])
-        if start:
-            tz = data["timestamp"].dt.tz
-            data = data[data["timestamp"] >= pd.Timestamp(start, tz=tz or None)]
-        if end:
-            tz = data["timestamp"].dt.tz
-            hi = pd.Timestamp(end, tz=tz or None) + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
-            data = data[data["timestamp"] <= hi]
         if data.empty:
             raise ValueError(f"AhDataDS: после фильтра по {tickers} {start}..{end or '—'} пусто")
         return FetchResult(data=data.reset_index(drop=True))

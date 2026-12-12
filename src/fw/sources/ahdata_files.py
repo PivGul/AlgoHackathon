@@ -31,8 +31,11 @@ def _sniff_sep(header_line: str) -> str:
     return ","
 
 
-def read_archive(path: Path) -> pd.DataFrame:
-    """Прочитать архив ahdata: .csv / .csv.gz / .zip → DataFrame (sep по заголовку)."""
+def read_archive(path: Path, usecols: list[str] | None = None) -> pd.DataFrame:
+    """Прочитать архив ahdata: .csv / .csv.gz / .zip → DataFrame (sep по заголовку).
+
+    usecols: читать только нужные колонки (память на полных таблицах фьючерсов).
+    """
     import pandas as pd
 
     suffixes = "".join(path.suffixes).lower()
@@ -44,6 +47,11 @@ def read_archive(path: Path) -> pd.DataFrame:
         with fh_ctx as fh:
             sep = _sniff_sep(fh.readline())
             fh.seek(0)
+            if usecols is not None:
+                header = fh.readline().strip()
+                fh.seek(0)
+                present = [c for c in usecols if c in header.split(sep)]
+                return pd.read_csv(fh, sep=sep, usecols=present)
             return pd.read_csv(fh, sep=sep)
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as zf:
@@ -57,10 +65,20 @@ def read_archive(path: Path) -> pd.DataFrame:
                         header_line = inner.readline()
                         sep = _sniff_sep(header_line)
                         inner.seek(0)
+                        if usecols is not None:
+                            header = inner.readline().strip()
+                            inner.seek(0)
+                            present = [c for c in usecols if c in header.split(sep)]
+                            return pd.read_csv(inner, sep=sep, usecols=present)
                         return pd.read_csv(inner, sep=sep)
                 header_line = fh.readline().decode("utf-8", errors="replace")
                 sep = _sniff_sep(header_line)
                 fh.seek(0)
+                if usecols is not None:
+                    header = fh.readline().strip().decode("utf-8", errors="replace")
+                    fh.seek(0)
+                    present = [c for c in usecols if c in header.split(sep)]
+                    return pd.read_csv(fh, sep=sep, usecols=present)
                 return pd.read_csv(fh, sep=sep)
     raise ValueError(
         f"Формат архива {path.name} не распознан (candles/futoi/tradestats). "

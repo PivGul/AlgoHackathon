@@ -87,7 +87,7 @@ def check_quality(df: pd.DataFrame, tf: str = "") -> QualityReport:
             gaps = gs["_ts"].diff().dropna()
             big = gaps[gaps > step * 1.5]
             if len(big):
-                sample = ", ".join(str(gs["_ts"].iloc[i]) for i in big.index[:5])
+                sample = ", ".join(str(v) for v in big.head(3))
                 q.add("gaps", f"{ticker}: пропуски баров ({len(big)}); первые: {sample}",
                       gaps=len(big))
 

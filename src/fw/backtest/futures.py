@@ -38,6 +38,16 @@ def build_continuous(df: pd.DataFrame, ticker: str) -> ContinuousSeries:
     adjusted непрерывен, торгуемый содержит реальные перескоки цены.
     """
     g = df[df["ticker"] == ticker].sort_values("timestamp").copy()
+    # FORTS торгует несколько контрактов одновременно; ликвидность ходит между
+    # соседними контрактами бар к бару. Доминантный контракт берём НА ДЕНЬ
+    # (суммарный объём за день) — смена доминанта между днями = ролл.
+    if g["timestamp"].duplicated().any():
+        day = g["timestamp"].dt.floor("D")
+        day_vol = g.assign(_day=day).groupby(["_day", "secid"])["volume"].sum()
+        dom = day_vol.groupby(level="_day").idxmax().map(lambda t: t[1])
+        g = g.assign(_day=day).merge(dom.rename("_dom"), left_on="_day", how="left", right_index=True)
+        g = g[g["secid"] == g["_dom"]].drop(columns=["_day", "_dom"])
+    g = g.sort_values("timestamp").copy()
     if "secid" not in g.columns or g["secid"].isna().all():
         msg = (
             f"Фьючерсная склейка: в данных {ticker} нет колонки secid. "
