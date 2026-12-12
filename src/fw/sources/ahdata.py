@@ -208,21 +208,49 @@ def download_files_by_ids(ids: list[int], out_path: Path, client: AhDataClient) 
 
 
 
-def _stream_to(url: str, target: Path, timeout: int = 1800) -> Path:
+def _stream_to(url: str, target: Path, timeout: int = 600, max_attempts: int = 10) -> Path:
+    """Скачивание с докачкой: при обрыве поток пересобирается с Range-смещением."""
+    import http.client
+    import time
+
     if not str(url).startswith("https://"):
         raise AhDataError(f"ahdata: неожиданный протокол ссылки {str(url)[:40]}…")
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".part")
-    req = urllib.request.Request(  # noqa: S310 — https проверен выше
-        url, headers={"User-Agent": "fw-research/0.1"}
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp, tmp.open("wb") as fh:  # noqa: S310 — https проверен
-        while True:
-            chunk = resp.read(1 << 20)
-            if not chunk:
+    for attempt in range(1, max_attempts + 1):
+        have = tmp.stat().st_size if tmp.exists() else 0
+        headers = {"User-Agent": "fw-research/0.1"}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        req = urllib.request.Request(  # noqa: S310 — https проверен выше
+            url, headers=headers
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp, tmp.open("ab") as fh:  # noqa: S310
+                code = resp.getcode()
+                cl = resp.headers.get("Content-Length")
+                if cl is not None and int(cl) and code == 206:
+                    expect = have + int(cl)
+                elif cl is not None and int(cl):
+                    expect = int(cl)
+                else:
+                    expect = None
+                if code == 200 and have:
+                    fh.truncate(0)  # сервер игнорирует Range — начинаем заново
+                    have = 0
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+            got = tmp.stat().st_size
+            if expect is None or got >= expect:
                 break
-            fh.write(chunk)
+        except (http.client.IncompleteRead, ConnectionError, TimeoutError, OSError):
+            if attempt >= max_attempts:
+                raise
+            time.sleep(min(2 * attempt, 30))
     tmp.replace(target)
     return target
 
