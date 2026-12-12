@@ -1,0 +1,25 @@
+﻿# ALGOPACK
+
+> ALGOPACK is the MOEX data and analytical product set for algorithmic trading workflows.
+
+Base URL: https://algopack.moex.com/
+
+This file is a compact navigation index for AI agents. Use the generated context packs when a task needs local Academy, Product documentation, or API reference text.
+
+## Core Resources
+
+- [Product documentation](/docs/): Docusaurus documentation for datasets, methodology, examples, Python, WebSocket, and REST API pages.
+- [REST API reference](/docs/api): canonical interactive API documentation.
+- [Academy](/academy): local learning tracks and practical lessons.
+- [AI resources page](/llms): human-facing page for these static files and agent skills.
+
+## Generated Context Packs
+
+- [llms-medium.txt](/llms-medium.txt): compact content map with summaries and short excerpts for Academy, Product documentation, and examples.
+- [llms-full.txt](/llms-full.txt): complete source-text context pack with the generated REST API endpoint reference included.
+- [llms-openapi.yaml](/llms-openapi.yaml): UTF-8-signed OpenAPI YAML sidecar for schema-level tooling.
+
+## Optional
+
+- [algopack-skills](https://github.com/moexalgo/algopack-skills): official AI-agent skill instructions for ALGOPACK workflows.
+- [Showcase](/showcase): examples of market-data research and applied work.

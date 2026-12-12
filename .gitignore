@@ -1,0 +1,18 @@
+# Secrets — никогда не коммитить
+.env
+TOKEN.txt
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Скачанный клон справочника навыков (отдельный git-репозиторий)
+algopack-skills/
+
+# Служебное
+*.log
+.DS_Store
