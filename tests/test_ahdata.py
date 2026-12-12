@@ -90,13 +90,30 @@ def test_read_archive_zip(tmp_path: Path) -> None:
     assert "close" in df.columns
 
 
-def test_ahdata_ds_fetch_архив(tmp_path: Path) -> None:
+def test_ahdata_ds_не_суперсвечи_понятная_ошибка(tmp_path: Path) -> None:
     from fw.sources.ahdata_ds import AhDataDS
 
-    rows = [["2024-01-01 10:00", "SBER", 1, 2, 0.5, 1.5, 100]]
-    cols = ["datetime", "secid", *["open", "high", "low", "close", "volume"]]
+    plain = ["datetime", "secid", "open", "high", "low", "close", "volume"]
     p = tmp_path / "a.csv"
-    p.write_bytes(_csv_bytes(cols, rows))
-    out = AhDataDS().fetch(tickers=["SBER"], tf="1h", start="2024-01-01", end="2024-02-01", path=str(p))
-    assert set(out.data["ticker"]) == {"SBER"}
-    assert "timestamp" in out.data
+    p.write_bytes(_csv_bytes(plain, [["2024-01-01 10:00", "SBER", 1, 2, 0.5, 1.5, 100]]))
+    with pytest.raises(ValueError, match="не суперсвечи"):
+        AhDataDS().fetch(tickers=["SBER"], tf="1h", start="", path=str(p))
+
+
+def test_ahdata_ds_суперсвечи_фьючерсы(tmp_path: Path) -> None:
+    from fw.sources.ahdata_ds import AhDataDS
+
+    cols = ["tradedate", "tradetime", "ticker", "asset_code", "pr_open", "pr_high", "pr_low",
+            "pr_close", "vol", "val", "trades", "pr_vwap", "disb", "pr_std"]
+    p = tmp_path / "f.zip"
+    rows = [
+        ["2024-01-03", "09:00:00", "CNYH4", "CNY", 10.0, 10.5, 9.8, 10.2, 100, 1000, 20, 10.1, 0.3, 0.001],
+        ["2024-01-03", "09:05:00", "CNYH4", "CNY", 10.2, 10.6, 10.1, 10.5, 200, 2000, 40, 10.3, 0.5, 0.001],
+    ]
+    with zipfile.ZipFile(p, "w") as zf:
+        zf.writestr("inner.csv", _csv_bytes(cols, rows))
+    out = AhDataDS().fetch(tickers=["CNY"], tf="5min", start="2024-01-01", end="2024-02-01", path=str(p))
+    d = out.data
+    assert set(d["ticker"]) == {"CNY"}
+    assert set(d["secid"]) == {"CNYH4"}
+    assert list(d["close"].head(2)) == [10.2, 10.5]
