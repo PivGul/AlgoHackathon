@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -20,7 +21,7 @@ LOG = ROOT / "docs" / "CHECKS_LOG.md"
 
 def run(cmd: list[str], **kw) -> tuple[int, str]:
     print(f"  $ {' '.join(cmd)}")
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False, **kw)  # noqa: S603 — команды внутри проекта
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, **kw)  # noqa: S603,E501 — команды внутри проекта
     tail = (r.stdout + r.stderr).strip().splitlines()
     print("    " + ("; ".join(tail[-3:]) if tail else "(без вывода)"))
     return r.returncode, (r.stdout + r.stderr)
@@ -75,6 +76,15 @@ def main() -> int:
     return 0 if ok else 1
 
 
+_USER_PATH_RE = re.compile(r"[A-Z]:\\Users\\[^\\\s'\"]+")
+
+
+def _sanitize(text: str, root: Path) -> str:
+    """Локальные пути пользователя не идут в лог (он коммитится)."""
+    text = text.replace(str(root), ".")
+    return _USER_PATH_RE.sub("<user-path>", text)
+
+
 def _log(title: str, results: list[tuple[str, int, str]], ok: bool) -> None:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a", encoding="utf-8") as fh:
@@ -84,7 +94,7 @@ def _log(title: str, results: list[tuple[str, int, str]], ok: bool) -> None:
             tail = (out or "").strip().splitlines()[-5:]
             fh.write(f"- [{name}] {'OK' if rc == 0 else 'FAIL'}\n")
             for ln in tail:
-                fh.write(f"    {ln}\n")
+                fh.write(f"    {_sanitize(ln, ROOT)}\n")
 
 
 if __name__ == "__main__":
