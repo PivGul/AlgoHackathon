@@ -87,6 +87,31 @@ def momentum(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]
     return entries.fillna(False), exits.fillna(False)
 
 
+def flow_imbalance(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Гипотеза потока: устойчивый дисбаланс (disb) предвещает продолжение.
+
+    disb ≥ threshold на скользящем окне lookback → сигнал лонга (buy-давление);
+    позиция удерживается hold баров (выход по фиксированному времени, без
+    сигналов будущего). Все вычисления — только на данных ≤ t.
+    """
+    lookback = int(params["lookback"])
+    threshold = float(params.get("threshold", 0.1))
+    hold = int(params.get("hold", 1))
+    if "disb" not in data.df.columns:
+        msg = (
+            "flow_imbalance: в данных нет колонки disb (дисбаланс суперсвечей). "
+            "Нужен источник AlgoPack SuperCandles (tradestats) или ahdata-архив."
+        )
+        raise ValueError(msg)
+    disb = data.wide("disb")
+    strength = disb.rolling(lookback, min_periods=lookback).mean()
+    raw = strength >= threshold
+    entries = raw & ~raw.shift(1, fill_value=False)
+    # выход ровно через hold баров после входа (без будущего: shift(+))
+    exits = entries.shift(hold, fill_value=False) & ~entries
+    return entries.fillna(False), exits.fillna(False)
+
+
 def random_signals(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Случайные сигналы (для контрольных испытаний; seed учитывается движком)."""
     close = data.wide("close")
@@ -110,4 +135,5 @@ STRATEGIES.register("sma_cross")(sma_cross)
 STRATEGIES.register("breakout")(breakout)
 STRATEGIES.register("ema_slope")(ema_slope)
 STRATEGIES.register("momentum")(momentum)
+STRATEGIES.register("flow_imbalance")(flow_imbalance)
 STRATEGIES.register("random_signals")(random_signals)
