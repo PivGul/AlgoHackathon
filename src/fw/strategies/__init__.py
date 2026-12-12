@@ -1,0 +1,113 @@
+"""Реестр стратегий.
+
+Стратегия — функция/класс: (data: MultiData, params) -> (entries, exits).
+entries/exits — boolean pandas DataFrames (index=timestamp, columns=tickers),
+True = сигнал на закрытии бара t. Исполнение — СТРОГО на баре t+1 (это делает
+движок, стратегия этого не решает).
+
+Регистрация: @STRATEGIES.register("имя").
+Мульти-инструмент и мульти-таймфрейм: MultiData даёт wide-таблицы и
+выравнивание старшего ТФ без утечки будущего.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pandas as pd
+
+from fw.registry import Registry
+
+if TYPE_CHECKING:
+    from fw.strategies.multidata import MultiData as MultiDataLike
+    MultiDataLike = MultiDataLike
+else:
+    MultiDataLike = Any
+
+StrategyFn = Callable[..., tuple[pd.DataFrame, pd.DataFrame]]
+
+
+def _signals_wide(data, fn: Callable[[pd.DataFrame], pd.Series], **params: Any) -> pd.DataFrame:
+    """Применить поколоночную функцию к wide-close и получить boolean-таблицу."""
+    close = data.wide("close")
+    return fn(close, **params)
+
+
+# --- встроенные generic-стратегии (переметрические, без привязки к инструментам) ---
+
+def sma_cross(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Пересечение SMA: fast пересекает slow снизу вверх — вход, сверху вниз — выход."""
+    from fw.features import FEATURES
+
+    fast = FEATURES.get(params.get("fast_feature", "sma"))(data, params["fast"])
+    slow = FEATURES.get(params.get("slow_feature", "sma"))(data, params["slow"])
+    entries = (fast > slow) & (fast.shift(1) <= slow.shift(1))
+    exits = (fast < slow) & (fast.shift(1) >= slow.shift(1))
+    return entries.fillna(False), exits.fillna(False)
+
+
+def breakout(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Пробой канала: close > max(high предыдущих window баров) — вход;
+    close < min(low предыдущих exit_window баров) — выход. Всё только ≤ t."""
+    window = int(params["window"])
+    exit_window = int(params.get("exit_window", window))
+    high = data.wide("high")
+    low = data.wide("low")
+    close = data.wide("close")
+    entries = close > high.rolling(window).max().shift(1)
+    exits = close < low.rolling(exit_window).min().shift(1)
+    return entries.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
+def ema_slope(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Тренд по наклону EMA: EMA растёт k баров подряд — вход; убывает k баров — выход."""
+    from fw.features import f_ema
+
+    ema = f_ema(data, {"window": params["window"]})
+    k = int(params["k"])
+    rising = ema.diff().gt(0).rolling(k).min().astype(bool)
+    falling = ema.diff().lt(0).rolling(k).min().astype(bool)
+    entries = rising & ~rising.shift(1, fill_value=False)
+    exits = falling & ~falling.shift(1, fill_value=False)
+    return entries.fillna(False), exits.fillna(False)
+
+
+def momentum(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Моментум: после растущего бара — вход, после падающего — выход."""
+    window = int(params.get("window", 1))
+    close = data.wide("close")
+    ret = close.pct_change()
+    ret_n = ret.rolling(window).sum()
+    entries = ret_n > params.get("threshold", 0.0)
+    exits = ret_n < 0
+    entries = entries & ~entries.shift(1, fill_value=False)
+    exits = exits & ~exits.shift(1, fill_value=False)
+    return entries.fillna(False), exits.fillna(False)
+
+
+def random_signals(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Случайные сигналы (для контрольных испытаний; seed учитывается движком)."""
+    close = data.wide("close")
+    p_in = float(params.get("p_in", 0.01))
+    p_out = float(params.get("p_out", 0.01))
+    rng = np.random.default_rng(params.get("seed"))
+    entries = pd.DataFrame(
+        rng.random(close.shape, dtype=np.float32) < p_in,
+        index=close.index, columns=close.columns,
+    )
+    exits = pd.DataFrame(
+        rng.random(close.shape, dtype=np.float32) < p_out,
+        index=close.index, columns=close.columns,
+    )
+    return entries, exits
+
+
+STRATEGIES = Registry[StrategyFn]("Стратегия")
+
+STRATEGIES.register("sma_cross")(sma_cross)
+STRATEGIES.register("breakout")(breakout)
+STRATEGIES.register("ema_slope")(ema_slope)
+STRATEGIES.register("momentum")(momentum)
+STRATEGIES.register("random_signals")(random_signals)

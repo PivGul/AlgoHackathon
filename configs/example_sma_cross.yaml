@@ -1,0 +1,44 @@
+# Сеть примеров: значения-плейсхолдеры <...>. Замените на свои инструменты,
+# таймфрейм и период — фреймворк ничего не подставляет по умолчанию.
+name: example_sma_cross
+seed: 42
+
+source:
+  type: algopack
+  datasets: [candles]        # + опционально: tradestats, orderstats, obstats
+
+data:
+  tickers: [<ТИКЕР>]         # обязательный список
+  tf: 1h                     # 1min|10min|1h|1D|1W|1M (нативные AlgoPack)
+  start: <ГГГГ-ММ-ДД>        # обязательный период
+  end: <ГГГГ-ММ-ДД>          # опционально
+
+strategy:
+  name: sma_cross            # sma_cross | breakout | ema_slope (+ своя через реестр)
+  params: {}
+
+backtest:                # см. costs
+grid:
+  params:
+    fast: [{window: 5}, {window: 10}]
+    slow: [{window: 30}, {window: 60}]
+
+costs:
+  fees: 0.0005               # доля от оборота
+  slippage: 0.0003           # доля
+  fixed_fees: 0.0            # абсолют за сделку
+  futures:
+    point_value: 1.0         # стоимость пункта — задаётся пользователем
+    price_step: 0.01         # шаг цены
+
+optimize:
+  metric: sharpe
+  oos_from: <ГГГГ-ММ-ДД>     # граница OOS; отбор параметров её НЕ видит
+  verdict:
+    n_paths: 500
+    levels:
+      WEAK: 80.0             # процентиль среди случайных путей IS
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0   # поправка на размер перебора
+      max_oos_decay: 0.9        # режет вердикт, если OOS деградирует сильнее
