@@ -122,6 +122,9 @@ class FuturesCosts(BaseModel):
     point_value: float
     price_step: float
     contract_size: float = 1.0
+    commission_per_contract: float = 0.0  # комиссия за контракт — задаёт пользователь
+    slippage_points: float = 0.0          # проскальзывание в пунктах — задаёт пользователь
+    use_contract_series: bool = True      # False — данные без secid: двухсерийный режим явно отключается
 
 
 class VerdictLevels(BaseModel):
