@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import json as _json
-import platform
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -16,7 +15,7 @@ from typing import Any
 import nbformat as _nb  # поставляется с nbconvert
 
 
-def notebook_code(cfg_path: str) -> str:
+def notebook_code(cfg_path: str, seed: int) -> str:
     """Единый код ноутбука: читает кэш, воспроизводит прогон и вердикт."""
     return '''\
 # {title}
@@ -85,18 +84,18 @@ print(verdict_summary(out))
 print("Дисклеймер: исторический бэктест, не торговая рекомендация.\\n"
       "Прошлые результаты не гарантируют будущих.")
 '''.format(
-        title="Заголовок исследования заполняется при создании",
-        seed=42,
+        title="Заголовок задаётся при сборке (seed и версия fw — из ядра)",
+        seed=seed,
         cfg_path=cfg_path,
     )
 
 
-def metadata_cell(cfg: Any, commit_hash: str, seed: int) -> str:
+def metadata_cell(cfg: Any, commit_hash: str, seed: int, *, fw_version: str) -> str:
     return _json.dumps(
         {
             "исследование": cfg.name,
             "дата": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "версия_fw": platform.python_version(),
+            "версия_fw": fw_version,
             "коммит": commit_hash,
             "seed": seed,
         },
@@ -105,6 +104,7 @@ def metadata_cell(cfg: Any, commit_hash: str, seed: int) -> str:
 
 
 def build_notebook(cfg_path: str, out_dir: Path, commit_hash: str = "unknown") -> Path:
+    from fw import __version__ as fw_version
     from fw import config as fw_config
 
     cfg = fw_config.load_config(cfg_path)
@@ -113,17 +113,26 @@ def build_notebook(cfg_path: str, out_dir: Path, commit_hash: str = "unknown") -
         "config_no_secrets": cfg.model_dump(),
         "commit": commit_hash,
         "seed": cfg.seed,
+        "fw_version": fw_version,
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    # формат по ТЗ: NN_краткое_название.ipynb — следующий свободный номер
+    existing = [p.name for p in out_dir.glob("*.ipynb")] if out_dir.exists() else []
+    nn = 1
+    for name in existing:
+        parts = name.split("_", 1)
+        if parts and parts[0].isdigit():
+            nn = max(nn, int(parts[0]) + 1)
+    title = f"Исследование: {cfg.name} (seed {cfg.seed}, fw {fw_version})"
     nb.cells = [
-        _nb.v4.new_markdown_cell(f"# Исследование: {cfg.name}"),
+        _nb.v4.new_markdown_cell(f"# {title}"),
         _nb.v4.new_markdown_cell(
             "Разделы по ТЗ: 1) шапка 2) конфиг 3) данные 4) контролы 5) перебор "
             "6) результаты IS/OOS 7) вердикт 8) дисклеймер."
         ),
-        _nb.v4.new_code_cell(notebook_code(cfg_path)),
+        _nb.v4.new_code_cell(notebook_code(cfg_path, seed=cfg.seed)),
     ]
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{cfg.name}.ipynb"
+    out = out_dir / f"{nn:02d}_{cfg.name}.ipynb"
     _nb.write(nb, str(out))
     return out
