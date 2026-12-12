@@ -96,10 +96,14 @@ def check_quality(df: pd.DataFrame, tf: str = "") -> QualityReport:
             q.add("zero_volume", f"{ticker}: нулевой объём на {int(zero_vol.sum())} барах",
                   zero_volume=int(zero_vol.sum()))
 
-        bad = ((g[["open", "high", "low", "close"]] <= 0) |
-               (g["high"] < g["low"]) |
-               (g["high"] < g[["open", "close"]].max(axis=1)) |
-               (g["low"] > g[["open", "close"]].min(axis=1))).any(axis=1)
+        # построчно по Series, иначе DataFrame-vs-Series alignment строит матрицу NxN
+        ohlc = g[["open", "high", "low", "close"]]
+        bad = (
+            (ohlc <= 0).any(axis=1)
+            | (g["high"] < g["low"])
+            | (g["high"] < g[["open", "close"]].max(axis=1))
+            | (g["low"] > g[["open", "close"]].min(axis=1))
+        )
         if int(bad.sum()):
             q.add("bad_prices", f"{ticker}: неконсистентные цены на {int(bad.sum())} барах",
                   bad_prices=int(bad.sum()))

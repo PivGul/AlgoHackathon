@@ -87,7 +87,7 @@ def fetch_to_cache(cfg: Config, cache_dir: str | Path = "data/cache") -> Path:
     from fw.sources import SOURCES
     from fw.sources.base import FetchResult
 
-    src = SOURCES.get(cfg.source.type)
+    src = SOURCES.get(cfg.source.type)()  # реестр хранит классы
     if cfg.source.type == "dataframe":
         msg = (
             "источник dataframe не кэшируется через fw fetch: он принимает готовый "
@@ -102,7 +102,7 @@ def fetch_to_cache(cfg: Config, cache_dir: str | Path = "data/cache") -> Path:
         "end": str(cfg.data.end) if cfg.data.end else None,
         "datasets": list(cfg.source.datasets or ["candles"]),  # type: ignore[arg-type]
     }
-    if cfg.source.type == "files":
+    if cfg.source.type in ("files", "ahdata"):
         kwargs["path"] = cfg.source.path
     result: FetchResult = src.fetch(**kwargs)
     return _write_cache(result, cfg, Path(cache_dir))
