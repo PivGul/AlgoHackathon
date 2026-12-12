@@ -14,6 +14,7 @@ import argparse
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 import truststore
 from dotenv import load_dotenv
@@ -100,6 +101,20 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def _maybe_resample(df: Any, cfg: Any) -> Any:
+    """Ресемпл только если базовый ТФ данных мельче целевого (иначе данные уже готовы)."""
+    import pandas as pd
+
+    from fw.data.resample import parse_tf, resample_ohlcv
+
+    target = parse_tf(cfg.data.tf)
+    gaps = pd.to_datetime(df["timestamp"]).diff().dropna()
+    base = gaps[gaps > pd.Timedelta(0)].median()
+    if len(df) < 2 or base >= target:
+        return None
+    return resample_ohlcv(df, cfg.data.tf)
+
+
 def _write_result(path: Path, _cfg) -> None:
     import json
 
@@ -121,10 +136,9 @@ def cmd_backtest(args: argparse.Namespace) -> int:
 
     cfg = fw_config.load_config(args.config)
     df, _meta = read_cache(cfg, Path(args.cache_dir))
-    if cfg.data.tf not in ("1min", "10min", "1h", "1D", "1W", "1M"):
-        from fw.data.resample import resample_ohlcv
-
-        df = resample_ohlcv(df, cfg.data.tf)
+    _df = _maybe_resample(df, cfg)
+    if _df is not None:
+        df = _df
     md = MultiData(df)
     strategy_fn = STRATEGIES.get(cfg.strategy.name)
     try:
@@ -155,7 +169,6 @@ def cmd_backtest(args: argparse.Namespace) -> int:
 def cmd_optimize(args: argparse.Namespace) -> int:
     from fw import config as fw_config
     from fw.data.load import read_cache
-    from fw.data.resample import resample_ohlcv
     from fw.optimize import run_optimize
     from fw.reporting import verdict_summary
     from fw.strategies.multidata import MultiData
@@ -171,8 +184,9 @@ def cmd_optimize(args: argparse.Namespace) -> int:
         )
         optimize_cfg = cfg.optimize
     df, _meta = read_cache(cfg, Path(args.cache_dir))
-    if cfg.data.tf not in ("1min", "10min", "1h", "1D", "1W", "1M"):
-        df = resample_ohlcv(df, cfg.data.tf)
+    _df = _maybe_resample(df, cfg)
+    if _df is not None:
+        df = _df
     md = MultiData(df)
     out = run_optimize(
         md, cfg, allow_unverified_controls=bool(args.allow_unverified_controls)
