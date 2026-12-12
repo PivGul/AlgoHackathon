@@ -1,0 +1,33 @@
+name: smoke_sber_sma_cross
+seed: 42
+source:
+  type: algopack
+  datasets: [candles]
+data:
+  tickers: [SBER]
+  tf: 1h
+  start: 2025-01-01
+  end: 2025-01-31
+strategy:
+  name: sma_cross
+  params:
+    fast: {window: 5}
+    slow: {window: 30}
+grid:
+  params:
+    fast: [{window: 5}, {window: 10}]
+    slow: [{window: 30}, {window: 60}]
+costs:
+  fees: 0.0005
+  slippage: 0.0002
+optimize:
+  metric: sharpe
+  oos_from: 2025-01-20
+  verdict:
+    n_paths: 50
+    levels:
+      WEAK: 80.0
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0
+      max_oos_decay: 0.9
