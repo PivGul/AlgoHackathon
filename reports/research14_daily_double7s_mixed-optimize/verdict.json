@@ -1,0 +1,20 @@
+{
+  "verdict": {
+    "level": "NONE",
+    "percentile": 48.0,
+    "deflated_sharpe": 3.2524607877276246,
+    "is_sharpe": 0.2288423424576708,
+    "oos_sharpe_zero": NaN,
+    "oos_sharpe_costs": NaN,
+    "oos_decay": null,
+    "reasons": [
+      "процентиль 48.0 < порога WEAK 80 (случайные пути)"
+    ]
+  },
+  "best_params": {
+    "trend_win": 200,
+    "lookback": 10
+  },
+  "n_combinations": 2,
+  "controls_bypassed": false
+}

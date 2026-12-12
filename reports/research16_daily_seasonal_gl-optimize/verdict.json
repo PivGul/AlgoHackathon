@@ -1,0 +1,20 @@
+{
+  "verdict": {
+    "level": "NONE",
+    "percentile": 0.0,
+    "deflated_sharpe": 14.807441366235018,
+    "is_sharpe": 1.0770828715776555,
+    "oos_sharpe_zero": NaN,
+    "oos_sharpe_costs": NaN,
+    "oos_decay": null,
+    "reasons": [
+      "процентиль 0.0 < порога WEAK 80 (случайные пути)"
+    ]
+  },
+  "best_params": {
+    "entry_month": 1,
+    "exit_month": 3
+  },
+  "n_combinations": 2,
+  "controls_bypassed": false
+}

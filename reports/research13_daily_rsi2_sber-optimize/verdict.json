@@ -1,0 +1,22 @@
+{
+  "verdict": {
+    "level": "NONE",
+    "percentile": 0.0,
+    "deflated_sharpe": 6.401194501274602,
+    "is_sharpe": 0.4503864734437856,
+    "oos_sharpe_zero": NaN,
+    "oos_sharpe_costs": NaN,
+    "oos_decay": null,
+    "reasons": [
+      "процентиль 0.0 < порога WEAK 80 (случайные пути)"
+    ]
+  },
+  "best_params": {
+    "trend_win": 200,
+    "rsi_entry": 5.0,
+    "exit_win": 5,
+    "rsi_exit": 70
+  },
+  "n_combinations": 2,
+  "controls_bypassed": false
+}
