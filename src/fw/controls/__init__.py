@@ -182,7 +182,9 @@ def taint_failure(data: Any, strategy_fn, horizon: int = 10) -> bool:
     poisoned.loc[idx, ["open", "high", "low", "close"]] *= 1.05
     mdp = MultiData(poisoned)
     e2, x2 = strategy_fn(mdp)
-    before = close.index <= last
+    # Инвариант 4: сигнал на баре t зависит только от данных ≤ t.
+    # Порча начинается с бара last ⇒ неизменность требуется строго ДО last.
+    before = close.index < last
     sig_changed = bool(
         (e1[before] != e2[before]).any().any() or (x1[before] != x2[before]).any().any()
     )

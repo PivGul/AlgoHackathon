@@ -120,6 +120,80 @@ def flow_imbalance(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.Data
     return entries.fillna(False), exits.fillna(False)
 
 
+def vwap_z_revert(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Контртренд от перекоса цены против VWAP покупателя.
+
+    d = close/pr_vwap - 1; z = self-нормировка d на окне lookback.
+    z ≤ -z_entry (цена ощутимо ниже цены агрессивных покупок) → лонг;
+    возврат (z ≥ -z_exit) → выход. Всё только от данных ≤ t.
+    """
+    lookback = int(params["lookback"])
+    z_entry = float(params["z_entry"])
+    z_exit = float(params.get("z_exit", 0.5))
+    if "pr_vwap" not in data.df.columns:
+        msg = "vwap_z_revert: нет колонки pr_vwap (нужны SuperCandles/ahdata)"
+        raise ValueError(msg)
+    close = data.wide("close")
+    vwap = data.wide("pr_vwap")
+    d = close / vwap - 1.0
+    mu = d.rolling(lookback, min_periods=lookback).mean()
+    sd = d.rolling(lookback, min_periods=lookback).std()
+    z = (d - mu) / sd.replace(0.0, pd.NA)
+    raw = z <= -z_entry
+    entries = raw & ~raw.shift(1, fill_value=False)
+    exits = (z >= -z_exit) & ~entries
+    return entries.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
+def activity_surge(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Всплеск торговой активности + направление последнего бара.
+
+    trades > multiple × скользящая медиана на окне base_win и ret > 0 → лонг
+    (покупатели активизировались на растущем баре); удержание hold баров.
+    """
+    base_win = int(params["base_win"])
+    multiple = float(params["multiple"])
+    hold = int(params.get("hold", 1))
+    if "trades" not in data.df.columns:
+        msg = "activity_surge: нет колонки trades (нужны SuperCandles/ahdata)"
+        raise ValueError(msg)
+    close = data.wide("close")
+    trades = data.wide("trades")
+    base = trades.rolling(base_win, min_periods=base_win).median()
+    surge = trades > multiple * base
+    ret = close.pct_change()
+    raw = surge & (ret > 0)
+    raw = raw & ~raw.shift(1, fill_value=False)
+    exits = raw.shift(hold, fill_value=False) & ~raw
+    return raw.fillna(False), exits.fillna(False)
+
+
+def vol_squeeze_breakout(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Сжатие волатильности → пробой канала.
+
+    pr_std (окно squeeze_win) снижается относительно длинного окна base_win
+    (коэффициент ≤ squeeze_ratio) И close пробивает максимум high последних
+    channel баров (сдвинутых на 1) → лонг. Выход — пробой вниз.
+    """
+    squeeze_win = int(params["squeeze_win"])
+    base_win = int(params["base_win"])
+    channel = int(params["channel"])
+    squeeze_ratio = float(params.get("squeeze_ratio", 0.8))
+    if "pr_std" not in data.df.columns:
+        msg = "vol_squeeze_breakout: нет колонки pr_std (нужны SuperCandles/ahdata)"
+        raise ValueError(msg)
+    close = data.wide("close")
+    high = data.wide("high")
+    low = data.wide("low")
+    std = data.wide("pr_std")
+    short_std = std.rolling(squeeze_win, min_periods=squeeze_win).mean()
+    long_std = std.rolling(base_win, min_periods=base_win).mean()
+    squeeze = short_std <= squeeze_ratio * long_std
+    entries = squeeze & (close > high.rolling(channel).max().shift(1))
+    exits = close < low.rolling(channel).min().shift(1)
+    return entries.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
 def random_signals(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Случайные сигналы (для контрольных испытаний; seed учитывается движком)."""
     close = data.wide("close")
@@ -144,4 +218,7 @@ STRATEGIES.register("breakout")(breakout)
 STRATEGIES.register("ema_slope")(ema_slope)
 STRATEGIES.register("momentum")(momentum)
 STRATEGIES.register("flow_imbalance")(flow_imbalance)
+STRATEGIES.register("vwap_z_revert")(vwap_z_revert)
+STRATEGIES.register("activity_surge")(activity_surge)
+STRATEGIES.register("vol_squeeze_breakout")(vol_squeeze_breakout)
 STRATEGIES.register("random_signals")(random_signals)

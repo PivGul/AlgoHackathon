@@ -8,7 +8,7 @@ import pytest
 from tests.conftest import make_ohlcv
 
 
-def _multidata_with_disb(df: pd.DataFrame) -> "MultiData":
+def _multidata_with_disb(df: pd.DataFrame) -> MultiData:
     from fw.strategies.multidata import MultiData
 
     df = df.copy()
