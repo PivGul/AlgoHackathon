@@ -1,0 +1,33 @@
+name: research04_ahdata_breakout_sber
+seed: 42
+source:
+  type: ahdata
+  path: data/raw/ahdata
+  datasets: [candles]
+data:
+  tickers: [SBER]
+  tf: 5min
+  start: 2024-01-01
+
+strategy:
+  name: breakout
+  params:
+    window: 12
+grid:
+  params:
+    window: [12, 24, 48]
+    exit_window: [6, 12]
+costs:
+  fees: 0.0005
+  slippage: 0.0002
+optimize:
+  metric: sharpe
+  oos_from: 2025-07-01
+  verdict:
+    n_paths: 50
+    levels:
+      WEAK: 80.0
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0
+      max_oos_decay: 0.9
