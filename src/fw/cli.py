@@ -77,6 +77,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         out = fetch_files_to_cache(args.path)
         _write_result(out, None)
         return 0
+    if src_type in ("files", "ahdata") and not args.path:
+        _fail(f"fw fetch --source {src_type} требует --path <ПУТЬ_К_АРХИВУ>")
     if not args.tickers:
         _fail("fw fetch требует --tickers <ТИКЕРЫ> (по умолчанию ничего не подставляется)")
     if not args.tf:
@@ -85,7 +87,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         _fail("fw fetch требует --start <ДАТА>")
     cfg = fw_config.Config(
         name=f"fetch-{src_type}",
-        source=fw_config.SourceCfg(type=src_type, datasets=datasets),
+        source=fw_config.SourceCfg(type=src_type, path=args.path, datasets=datasets),
         data=fw_config.DataCfg(
             tickers=[t.strip().upper() for t in args.tickers.split(",")],
             tf=args.tf,
