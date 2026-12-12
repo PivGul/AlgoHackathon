@@ -32,6 +32,10 @@ class MissingParamError(FwError):
     """Обязательный параметр данных не указан (tickers / tf / start / источник)."""
 
 
+class SourceError(FwError):
+    """Ошибка источника данных: сеть, ключ, недоступный блок/тариф, пустой период."""
+
+
 class ControlsNotVerifiedError(FwError):
     """Контрольные испытания не пройдены: optimize/verdict заблокированы."""
 
