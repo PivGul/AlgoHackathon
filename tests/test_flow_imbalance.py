@@ -55,3 +55,20 @@ def test_flow_порог_отсекает() -> None:
     md = MultiData(df)
     entries, _ = flow_imbalance(md, lookback=3, threshold=0.5, hold=1)
     assert not entries.any().any()
+
+
+def test_flow_revert_контртренд() -> None:
+    from fw.strategies import flow_imbalance
+    from fw.strategies.multidata import MultiData
+
+    df = make_ohlcv(n=300)
+    df["disb"] = -1.0  # устойчивый sell-дисбаланс
+    md = MultiData(df)
+    e, x = flow_imbalance(md, lookback=3, threshold=0.5, hold=2, side="revert")
+    assert bool(e.any().any())  # переторгованность продавцами → лонг
+    first = int(np.flatnonzero(e["TST"].values)[0])
+    assert first == 2
+    assert int(e["TST"].values.sum()) == 1
+    # pressure на тех же данных сигналов не даёт
+    e2, _ = flow_imbalance(md, lookback=3, threshold=0.5, hold=2, side="pressure")
+    assert not e2.any().any()

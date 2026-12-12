@@ -88,15 +88,20 @@ def momentum(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]
 
 
 def flow_imbalance(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Гипотеза потока: устойчивый дисбаланс (disb) предвещает продолжение.
+    """Гипотеза потока по disb: продолжение (side="pressure") или
+    контртренд (side="revert": после перекупленности продавцами — лонг).
 
-    disb ≥ threshold на скользящем окне lookback → сигнал лонга (buy-давление);
-    позиция удерживается hold баров (выход по фиксированному времени, без
-    сигналов будущего). Все вычисления — только на данных ≤ t.
+    side="pressure": strength ≥ +threshold — buy-давление продолжает рост;
+    side="revert": strength ≤ −threshold — продавцы переторговали, ждём отскок.
+    Удержание hold баров; все расчёты только от данных ≤ t.
     """
     lookback = int(params["lookback"])
     threshold = float(params.get("threshold", 0.1))
     hold = int(params.get("hold", 1))
+    side = str(params.get("side", "pressure"))
+    if side not in ("pressure", "revert"):
+        msg = f"flow_imbalance: side='{side}' неизвестен (pressure|revert)"
+        raise ValueError(msg)
     if "disb" not in data.df.columns:
         msg = (
             "flow_imbalance: в данных нет колонки disb (дисбаланс суперсвечей). "
@@ -105,7 +110,10 @@ def flow_imbalance(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.Data
         raise ValueError(msg)
     disb = data.wide("disb")
     strength = disb.rolling(lookback, min_periods=lookback).mean()
-    raw = strength >= threshold
+    if side == "pressure":
+        raw = strength >= threshold
+    else:
+        raw = strength <= -threshold
     entries = raw & ~raw.shift(1, fill_value=False)
     # выход ровно через hold баров после входа (без будущего: shift(+))
     exits = entries.shift(hold, fill_value=False) & ~entries
