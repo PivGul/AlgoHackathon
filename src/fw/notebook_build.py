@@ -35,7 +35,7 @@ import pandas as pd
 from fw import __version__
 from fw import config as fw_config
 from fw.data.load import read_cache
-from fw.data.resample import resample_ohlcv
+from fw.data.resample import parse_tf, resample_ohlcv
 from fw.strategies import STRATEGIES
 from fw.strategies.multidata import MultiData
 from fw.optimize import run_optimize
@@ -55,7 +55,10 @@ display(yaml.safe_load(Path(CONFIG_PATH).read_text(encoding="utf-8")))
 
 # --- 3. Данные: источник, инструменты, период, качество ---
 df, meta = read_cache(cfg, Path("data/cache"))
-if cfg.data.tf not in ("1min", "10min", "1h", "1D", "1W", "1M"):
+# ресемпл только если базовый тф данных мельче целевого
+_m = pd.to_datetime(df["timestamp"]).diff().dropna()
+_base = _m[_m > pd.Timedelta(0)].median() if len(_m) else None
+if _base is not None and pd.Timedelta(_base) < parse_tf(cfg.data.tf):
     df = resample_ohlcv(df, cfg.data.tf)
 md = MultiData(df)
 print("Источник:", cfg.source.type, "| тикеры:", cfg.data.tickers, "| tf:", cfg.data.tf)
