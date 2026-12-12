@@ -142,10 +142,13 @@ class AhDataDS:
                 # контракт на день (суммарный объём) — иначе смешанные ОИ/цены.
                 # Доминант считаем по полному дню ДО фильтра start/end.
                 day = std["timestamp"].dt.floor("D")
-                day_vol = std.assign(_day=day).groupby(["_day", "secid"])["volume"].sum()
-                dom = day_vol.groupby(level="_day").idxmax().map(lambda t: t[1])
+                day_vol = std.assign(_day=day).groupby(["_day", "ticker", "secid"])[
+                    "volume"
+                ].sum()
+                dom = day_vol.groupby(level=["_day", "ticker"]).idxmax().map(lambda t: t[2])
                 std = std.assign(_day=day).merge(
-                    dom.rename("_dom"), left_on="_day", how="left", right_index=True
+                    dom.rename("_dom"),
+                    left_on=["_day", "ticker"], how="left", right_index=True,
                 )
                 std = std[std["secid"] == std["_dom"]].drop(columns=["_day", "_dom"])
                 std = std.sort_values(["timestamp", "ticker"]).reset_index(drop=True)
