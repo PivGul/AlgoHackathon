@@ -1,0 +1,22 @@
+{
+  "verdict": {
+    "level": "MODERATE",
+    "percentile": 98.0,
+    "deflated_sharpe": 492.5373933023987,
+    "is_sharpe": 2.7159913278378576,
+    "oos_sharpe_zero": 0.8079475822781328,
+    "oos_sharpe_costs": -25.953586111680746,
+    "oos_decay": 0.7025220316438483,
+    "reasons": [
+      "уровень MODERATE: процентиль 98.0, DSR 492.537"
+    ]
+  },
+  "best_params": {
+    "rsi_exit": 70,
+    "trend_win": 480,
+    "rsi_entry": 10.0,
+    "exit_win": 5
+  },
+  "n_combinations": 8,
+  "controls_bypassed": false
+}

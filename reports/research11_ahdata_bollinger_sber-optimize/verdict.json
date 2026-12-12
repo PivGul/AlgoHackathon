@@ -1,0 +1,21 @@
+{
+  "verdict": {
+    "level": "WEAK",
+    "percentile": 90.0,
+    "deflated_sharpe": 255.97569134305832,
+    "is_sharpe": 1.404108630698665,
+    "oos_sharpe_zero": 0.3410798216664589,
+    "oos_sharpe_costs": -2.0230006677131334,
+    "oos_decay": 0.7570844490167814,
+    "reasons": [
+      "уровень WEAK: процентиль 90.0, DSR 255.976"
+    ]
+  },
+  "best_params": {
+    "win": 60,
+    "k": 3.0,
+    "b_exit": 0.9
+  },
+  "n_combinations": 8,
+  "controls_bypassed": false
+}
