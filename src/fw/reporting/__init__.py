@@ -11,9 +11,9 @@ from fw.reporting.text_report import write_text_report
 
 __all__ = [
     "heatmap_html",
-    "write_text_report",
     "save_equity",
     "save_metrics",
     "save_trades",
     "verdict_summary",
+    "write_text_report",
 ]
