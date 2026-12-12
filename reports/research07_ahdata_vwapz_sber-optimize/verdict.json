@@ -1,0 +1,21 @@
+{
+  "verdict": {
+    "level": "STRONG",
+    "percentile": 100.0,
+    "deflated_sharpe": 342.6075103070507,
+    "is_sharpe": 2.0042326946871873,
+    "oos_sharpe_zero": 0.3990487102879743,
+    "oos_sharpe_costs": -45.43361745188005,
+    "oos_decay": 0.8008970159274563,
+    "reasons": [
+      "уровень STRONG: процентиль 100.0, DSR 342.608"
+    ]
+  },
+  "best_params": {
+    "lookback": 60,
+    "z_entry": 2.0,
+    "z_exit": 0.3
+  },
+  "n_combinations": 8,
+  "controls_bypassed": false
+}

@@ -1,0 +1,21 @@
+{
+  "verdict": {
+    "level": "NONE",
+    "percentile": 24.0,
+    "deflated_sharpe": -227.6151292108029,
+    "is_sharpe": -0.5116241577462998,
+    "oos_sharpe_zero": -1.3005051077494594,
+    "oos_sharpe_costs": -39.91062863616232,
+    "oos_decay": -1.5419149742228235,
+    "reasons": [
+      "процентиль 24.0 < порога WEAK 80 (случайные пути)"
+    ]
+  },
+  "best_params": {
+    "hold": 2,
+    "base_win": 120,
+    "multiple": 4.0
+  },
+  "n_combinations": 4,
+  "controls_bypassed": false
+}
