@@ -41,6 +41,9 @@ MOEX_ALGOPACK_KEY=<ключ>
 # 1) данные в кэш (сеть + ключ; только здесь нужен ключ)
 fw fetch --source algopack --tickers SBER --tf 1h --start 2024-01-01
 fw fetch --source files --path data/raw/my.csv   # или локальный файл
+fw fetch --source ahdata --path data/raw/ahdata --tickers SBER --tf 5min --start 2024-01-01
+# ahdata (https://ahdata.ru, Algopack Historical): сначала скачайте годовые архивы
+# клиента fw.sources.ahdata.AhDataClient(allow_send_key=True) — архивы .zip в path
 
 # 2) контрольные испытания рамки (синтетика, ключ не нужен)
 fw controls --quick
