@@ -136,6 +136,19 @@ class AhDataDS:
             if tickers:
                 std = std[std["ticker"].isin(tickers)]
             std["timestamp"] = pd.to_datetime(std["timestamp"])
+            has_secid = std["secid"].notna().any()
+            if has_secid and std["timestamp"].duplicated().any():
+                # FORTS: несколько контрактов в одну метку. Оставляем ДОМИНАНТНЫЙ
+                # контракт на день (суммарный объём) — иначе смешанные ОИ/цены.
+                # Доминант считаем по полному дню ДО фильтра start/end.
+                day = std["timestamp"].dt.floor("D")
+                day_vol = std.assign(_day=day).groupby(["_day", "secid"])["volume"].sum()
+                dom = day_vol.groupby(level="_day").idxmax().map(lambda t: t[1])
+                std = std.assign(_day=day).merge(
+                    dom.rename("_dom"), left_on="_day", how="left", right_index=True
+                )
+                std = std[std["secid"] == std["_dom"]].drop(columns=["_day", "_dom"])
+                std = std.sort_values(["timestamp", "ticker"]).reset_index(drop=True)
             if start:
                 tz = std["timestamp"].dt.tz
                 std = std[std["timestamp"] >= pd.Timestamp(start, tz=tz or None)]
