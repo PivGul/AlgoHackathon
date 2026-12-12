@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 import pytest
 from tests.conftest import make_ohlcv
+
+if TYPE_CHECKING:
+    from fw.strategies.multidata import MultiData
 
 
 def _md(df: pd.DataFrame) -> MultiData:
@@ -16,7 +21,6 @@ def _md(df: pd.DataFrame) -> MultiData:
 
 def _analytic(df: pd.DataFrame, disb: float = 0.0, vwap_shift: float = 0.0,
               std: float = 0.001, trades: float = 500.0) -> pd.DataFrame:
-    rng = np.random.default_rng(3)
     df = df.copy()
     close = df["close"].to_numpy()
     df["disb"] = disb
@@ -41,7 +45,7 @@ def test_vwap_z_ловит_дисконт() -> None:
     # цена систематически НИЖЕ vwap: дисконт → контртрендовые входы ожидаемы
     df = _analytic(df, vwap_shift=0.01)
     md = _md(df)
-    e, x = vwap_z_revert(md, lookback=60, z_entry=1.5, z_exit=0.3)
+    e, _x = vwap_z_revert(md, lookback=60, z_entry=1.5, z_exit=0.3)
     assert bool(e.any().any())
     # входы не чаще, чем баров в серии (rising edge)
     assert int(e["TST"].values.sum()) < 400
@@ -54,7 +58,6 @@ def test_activity_surge_направление() -> None:
     base_trades = 500.0
     df = _analytic(df, trades=base_trades)
     # всплеск активности на каждом 10-м баре
-    rng = np.random.default_rng(7)
     trades = df["trades"].to_numpy().astype(float)
     trades[::10] = base_trades * 10
     df["trades"] = trades

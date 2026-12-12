@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 import pytest
 from tests.conftest import make_ohlcv
+
+if TYPE_CHECKING:
+    from fw.strategies.multidata import MultiData
 
 
 def _multidata_with_disb(df: pd.DataFrame) -> MultiData:
@@ -64,7 +69,7 @@ def test_flow_revert_контртренд() -> None:
     df = make_ohlcv(n=300)
     df["disb"] = -1.0  # устойчивый sell-дисбаланс
     md = MultiData(df)
-    e, x = flow_imbalance(md, lookback=3, threshold=0.5, hold=2, side="revert")
+    e, _x = flow_imbalance(md, lookback=3, threshold=0.5, hold=2, side="revert")
     assert bool(e.any().any())  # переторгованность продавцами → лонг
     first = int(np.flatnonzero(e["TST"].values)[0])
     assert first == 2
