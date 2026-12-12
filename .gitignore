@@ -27,3 +27,7 @@ data/
 src/fw.egg-info/
 build/
 dist/
+
+# Результаты исследований коммитятся только в ветку research
+reports/
+notebooks/
