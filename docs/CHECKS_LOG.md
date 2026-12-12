@@ -58,3 +58,33 @@
     Секретов не найдено.
 - [controls] OK
     true
+
+## 2026-12-12T10:04:47+00:00 — Источник ahdata.ru (архивы): клиент, fetch-слой, тесты
+Итог: КРАСНО
+- [ruff] FAIL
+    33 |         c.list_files("also.nonsense")
+       |
+    help: Use a raw string or `re.escape()` to make the intention explicit
+    
+    Found 2 errors.
+- [mypy] OK
+    Success: no issues found in 34 source files
+- [pytest] OK
+    ..............................................                           [100%]
+- [secrets] OK
+    Секретов не найдено.
+- [controls] OK
+    true
+
+## 2026-12-12T10:05:23+00:00 — Источник ahdata.ru (архивы): клиент, fetch-слой, тесты
+Итог: ЗЕЛЁНО
+- [ruff] OK
+    All checks passed!
+- [mypy] OK
+    Success: no issues found in 34 source files
+- [pytest] OK
+    ..............................................                           [100%]
+- [secrets] OK
+    Секретов не найдено.
+- [controls] OK
+    true

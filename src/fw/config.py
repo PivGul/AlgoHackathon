@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fw.errors import ConfigError
 
-SourceKind = Literal["algopack", "files", "dataframe"]
+SourceKind = Literal["algopack", "files", "dataframe", "ahdata"]
 SeedLike = int
 
 _VERDICT_LEVELS = ("NONE", "WEAK", "MODERATE", "STRONG")
