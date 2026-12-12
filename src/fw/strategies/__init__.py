@@ -194,6 +194,74 @@ def vol_squeeze_breakout(data: MultiDataLike, **params) -> tuple[pd.DataFrame, p
     return entries.fillna(False).astype(bool), exits.fillna(False).astype(bool)
 
 
+def rsi2_connors(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """RSI(2) Коннорса (док. источник: ChartSchool/TradingMarkets).
+
+    Правила (лонг): close > SMA(trend_win) И RSI(2) < rsi_entry → вход;
+    выход — close > SMA(exit_win) (или RSI > rsi_exit по опции).
+    """
+    from fw.features import f_rsi
+
+    trend_win = int(params.get("trend_win", 960))
+    rsi_entry = float(params.get("rsi_entry", 10.0))
+    exit_win = int(params.get("exit_win", 5))
+    rsi_exit = params.get("rsi_exit")
+    close = data.wide("close")
+    rsi = f_rsi(data, {"window": 2})
+    trend_ok = close > close.rolling(trend_win, min_periods=trend_win).mean()
+    raw = trend_ok & (rsi < rsi_entry)
+    raw = raw & ~raw.shift(1, fill_value=False)
+    if rsi_exit is not None:
+        exits = (rsi > float(rsi_exit)) & ~raw
+    else:
+        exits = close > close.rolling(exit_win, min_periods=exit_win).mean()
+    exits = exits & ~raw
+    return raw.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
+def bollinger_revert(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """: %B Боллинджера = (close − lower)/(upper − lower); вход %B < b_entry
+    (ниже нижней ленты), выход %B ≥ b_exit. Кентуры k×σ по окну win."""
+    win = int(params["win"])
+    k = float(params.get("k", 2.0))
+    b_entry = float(params.get("b_entry", 0.0))
+    b_exit = float(params.get("b_exit", 0.5))
+    close = data.wide("close")
+    ma = close.rolling(win, min_periods=win).mean()
+    sd = close.rolling(win, min_periods=win).std()
+    upper, lower = ma + k * sd, ma - k * sd
+    width = (upper - lower).replace(0.0, pd.NA)
+    bb = (close - lower) / width
+    raw = bb < b_entry
+    raw = raw & ~raw.shift(1, fill_value=False)
+    exits = (bb >= b_exit) & ~raw
+    return raw.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
+def oi_confirm_trend(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Классика фьючерсов: тренд, подтверждённый ростом открытого интереса.
+
+    вход: ret > 0 И Δoi_close > oi_delta_min (новые позиции открывают лонга);
+    выход: hold баров или дивергенция (ret < 0 И Δoi < 0 — уход из позиции).
+    Требует колонок oi_close/im (фьючерсы ahdata).
+    """
+    lookback = int(params.get("lookback", 3))
+    hold = int(params.get("hold", 4))
+    delta_min = float(params.get("delta_min", 0.0))
+    if "oi_close" not in data.df.columns:
+        msg = "oi_confirm_trend: нет колонки oi_close (нужны фьючерсные SuperCandles/ahdata)"
+        raise ValueError(msg)
+    close = data.wide("close")
+    oi = data.wide("oi_close")
+    ret = close.pct_change()
+    doi = oi.diff().fillna(0.0)
+    positive_flow = doi.rolling(lookback, min_periods=1).mean() > delta_min
+    raw = (ret > 0) & (positive_flow) & (close > close.rolling(lookback).mean())
+    raw = raw & ~raw.shift(1, fill_value=False)
+    exits = raw.shift(hold, fill_value=False) & ~raw
+    return raw.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
 def random_signals(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Случайные сигналы (для контрольных испытаний; seed учитывается движком)."""
     close = data.wide("close")
@@ -221,4 +289,7 @@ STRATEGIES.register("flow_imbalance")(flow_imbalance)
 STRATEGIES.register("vwap_z_revert")(vwap_z_revert)
 STRATEGIES.register("activity_surge")(activity_surge)
 STRATEGIES.register("vol_squeeze_breakout")(vol_squeeze_breakout)
+STRATEGIES.register("rsi2_connors")(rsi2_connors)
+STRATEGIES.register("bollinger_revert")(bollinger_revert)
+STRATEGIES.register("oi_confirm_trend")(oi_confirm_trend)
 STRATEGIES.register("random_signals")(random_signals)
