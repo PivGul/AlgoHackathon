@@ -1,0 +1,21 @@
+{
+  "verdict": {
+    "level": "NONE",
+    "percentile": 36.0,
+    "deflated_sharpe": 55.57689196582101,
+    "is_sharpe": 0.41825930367108605,
+    "oos_sharpe_zero": -1.4181077445731909,
+    "oos_sharpe_costs": -8.738326215154162,
+    "oos_decay": 4.390498985022873,
+    "reasons": [
+      "процентиль 36.0 < порога WEAK 80 (случайные пути)",
+      "деградация OOS 4.39 > порога 0.9 (IS-результат не воспроизводится вне выборки)"
+    ]
+  },
+  "best_params": {
+    "window": 48,
+    "k": 5
+  },
+  "n_combinations": 6,
+  "controls_bypassed": false
+}
