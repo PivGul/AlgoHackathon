@@ -31,3 +31,6 @@ dist/
 # Результаты исследований коммитятся только в ветку research
 reports/
 notebooks/
+
+# разведка ahdata — временные скрипты
+scripts/ahdata_*.py
