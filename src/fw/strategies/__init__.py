@@ -335,17 +335,18 @@ def clearing_revert(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.Dat
     int(params.get("pre_bars", 2))  # окно предклиринга в боках (параметр конфига)
     hold = int(params.get("hold", 6))
     close = data.wide("close")
-    ts = pd.Series(close.index)
-    minutes = ts.map(lambda t: t.hour * 60 + t.minute).to_numpy().astype(float)
+    # все служебные серии — на индексе close, иначе where/groupby разъезжаются
+    ts = pd.Series(close.index, index=close.index)
+    minutes = pd.Series(
+        ts.map(lambda t: t.hour * 60 + t.minute), index=close.index
+    )
     day = ts.dt.date
     ret = close.diff()
-    is_pre = pd.Series(
-        (minutes >= clear_min - 25) & (minutes < clear_min), index=close.index
-    )
-    is_post = pd.Series(minutes >= clear_min, index=close.index)
-    # первый пост-клиринговый бар дня
-    post_cum = is_post.groupby(day).cumcount()
-    first_post = is_post & (post_cum == 0)
+    is_pre = (minutes >= clear_min - 25) & (minutes < clear_min)
+    is_post = minutes >= clear_min
+    # первый пост-клиринговый бар дня (сдвиг внутри дня)
+    prev_post = is_post.groupby(day).shift(1, fill_value=False)
+    first_post = is_post & ~prev_post
     # последний предклиринговый ретурн дня
     last_pre = ret.where(is_pre).groupby(day).last()
     entries = pd.DataFrame(False, index=close.index, columns=close.columns)
