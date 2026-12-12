@@ -89,3 +89,14 @@ def test_resample_тф_ошибка() -> None:
     df = make_ohlcv(n=10)
     with pytest.raises(ValueError, match="разобрать"):
         resample_ohlcv(df, "7x")
+
+
+def test_resample_сохраняет_суперсвечные_колонки() -> None:
+    df = make_ohlcv(n=48, freq="1h", start="2024-01-01 00:00")
+    df["val_b"] = 1.0
+    df["val_s"] = 2.0
+    df["disb"] = 0.3
+    out = resample_ohlcv(df, "4h")
+    assert "val_b" in out.columns and "disb" in out.columns
+    assert out["val_b"].iloc[0] == 4.0
+    assert out["disb"].iloc[0] == 0.3

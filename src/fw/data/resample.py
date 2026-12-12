@@ -85,13 +85,18 @@ def resample_ohlcv(df: pd.DataFrame, target_tf: str) -> pd.DataFrame:
                 f"({pd.Timedelta(base)}). Ресемпл допускается только на старший ТФ."
             )
             raise ValueError(msg)
-        agg = g.resample(
-            freq, on="timestamp", label="left", closed="left"
-        ).agg({"open": "first", "high": "max", "low": "min", "close": "last",
-               "volume": "sum"})
-        if "value" in g.columns:
-            agg["value"] = g.resample(freq, on="timestamp", label="left",
-                                      closed="left").agg({"value": "sum"})["value"]
+        EXTRA_AGG = {
+            "value": "sum", "val_b": "sum", "val_s": "sum", "vol_b": "sum",
+            "vol_s": "sum", "trades": "sum", "trades_b": "sum", "trades_s": "sum",
+            "disb": "mean", "pr_vwap": "mean", "pr_vwap_b": "mean",
+            "pr_vwap_s": "mean", "pr_std": "mean", "im": "mean",
+            "oi_open": "first", "oi_high": "max", "oi_low": "min",
+            "oi_close": "last",
+        }
+        agg_map = {"open": "first", "high": "max", "low": "min", "close": "last",
+                   "volume": "sum"}
+        agg_map.update({c: fn for c, fn in EXTRA_AGG.items() if c in g.columns})
+        agg = g.resample(freq, on="timestamp", label="left", closed="left").agg(agg_map)
         agg = agg.dropna(subset=["open", "high", "low", "close"], how="any")
         if offset is not None:
             bar_end = agg.index + offset
@@ -104,9 +109,7 @@ def resample_ohlcv(df: pd.DataFrame, target_tf: str) -> pd.DataFrame:
     if not parts:
         msg = "Ресемпл: нет данных для агрегации"
         raise ValueError(msg)
-    result = pd.concat(parts, ignore_index=True)[
-        ["timestamp", "ticker", "open", "high", "low", "close", "volume"]
-        + (["value"] if "value" in parts[0].columns else [])
-        + ["bar_end"]
-    ]
+    keep = ["timestamp", "ticker", "open", "high", "low", "close", "volume"]
+    keep += [c for c in parts[0].columns if c not in keep and c != "bar_end"]
+    result = pd.concat(parts, ignore_index=True)[keep]
     return result.sort_values(["timestamp", "ticker"]).reset_index(drop=True)

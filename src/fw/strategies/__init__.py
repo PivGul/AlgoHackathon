@@ -294,7 +294,7 @@ def turn_of_month(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataF
     rank = pd.Series(range(len(close)), index=close.index).groupby(periods).cumcount()
     size = pd.Series(rank, index=close.index).groupby(periods).transform("size")
     is_last_day = rank == size - 1
-    entries = is_last_day.astype(bool)
+    entries = pd.DataFrame(is_last_day.to_numpy(), index=close.index, columns=close.columns)
     if trend_win:
         trend_ok = close > close.rolling(trend_win, min_periods=1).mean()
         entries = entries & trend_ok.fillna(False)
