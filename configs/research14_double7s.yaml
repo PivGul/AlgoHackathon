@@ -1,0 +1,32 @@
+name: research14_daily_double7s_mixed
+seed: 42
+source:
+  type: ahdata
+  path: data/raw/ahdata
+  datasets: [candles]
+data:
+  tickers: [SBER, GL, CNY]
+  tf: 1D
+  start: 2024-01-01
+strategy:
+  name: double_7s
+  params:
+    trend_win: 200
+    lookback: 7
+grid:
+  params:
+    lookback: [7, 10]
+costs:
+  fees: 0.0005
+  slippage: 0.0002
+optimize:
+  metric: sharpe
+  oos_from: 2025-07-01
+  verdict:
+    n_paths: 50
+    levels:
+      WEAK: 80.0
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0
+      max_oos_decay: 0.9

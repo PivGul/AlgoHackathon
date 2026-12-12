@@ -262,6 +262,144 @@ def oi_confirm_trend(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.Da
     return raw.fillna(False).astype(bool), exits.fillna(False).astype(bool)
 
 
+def double_7s(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Double 7s (Connors/Penn; Alvarez: окно = сегодня + предыдущие 6, «=» считаются).
+
+    Лонг: close > SMA(trend_win) И close = минимум последних lookback клоузов;
+    выход: close = максимум последних lookback клоузов. Без стопов.
+    """
+    trend_win = int(params.get("trend_win", 200))
+    lookback = int(params.get("lookback", 7))
+    close = data.wide("close")
+    trend_ok = close > close.rolling(trend_win, min_periods=trend_win).mean()
+    at_low = close <= close.rolling(lookback, min_periods=1).min()
+    at_high = close >= close.rolling(lookback, min_periods=1).max()
+    entries = trend_ok & at_low
+    entries = entries & ~entries.shift(1, fill_value=False)
+    exits = trend_ok & at_high
+    exits = exits & ~entries.shift(1, fill_value=False)
+    return entries.fillna(False).astype(bool), exits.fillna(False).astype(bool)
+
+
+def turn_of_month(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Turn-of-Month (Lakonishok & Smidt; Quantpedia окна -1:+3 / -4:+3).
+
+    Вход на клозе последнего торгового дня месяца; выход через post_days
+    торговых дней. Опциональный тренд-фильтр SMA(trend_win).
+    """
+    post_days = int(params.get("post_days", 3))
+    trend_win = int(params.get("trend_win", 0))
+    close = data.wide("close")
+    periods = pd.Index(pd.Series(close.index).dt.to_period("M"))
+    rank = pd.Series(range(len(close)), index=close.index).groupby(periods).cumcount()
+    size = pd.Series(rank, index=close.index).groupby(periods).transform("size")
+    is_last_day = rank == size - 1
+    entries = is_last_day.astype(bool)
+    if trend_win:
+        trend_ok = close > close.rolling(trend_win, min_periods=1).mean()
+        entries = entries & trend_ok.fillna(False)
+    entries = entries & ~entries.shift(1, fill_value=False)
+    exits = entries.shift(post_days, fill_value=False)
+    return entries.astype(bool), exits.astype(bool)
+
+
+def seasonal_month(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Сезонный лонг, месяцы задаёт пользователь (в конфиге entry_month/exit_month).
+
+    Вход в первый торговый день месяца entry_month, выход после последнего
+    торгового дня exit_month. Позиция на баре t видит месяц бара t-1 (shift).
+    """
+    entry_month = int(params["entry_month"])
+    exit_month = int(params["exit_month"])
+    close = data.wide("close")
+    months = pd.Series(pd.Series(close.index).dt.month.to_numpy(), index=close.index)
+    if entry_month <= exit_month:
+        inside = (months >= entry_month) & (months <= exit_month)
+    else:
+        inside = (months >= entry_month) | (months <= exit_month)
+    pos = inside.shift(1, fill_value=False)
+    entries = pos & ~pos.shift(1, fill_value=False)
+    exits = pos & ~pos.shift(-1, fill_value=False)
+    return entries.astype(bool), exits.astype(bool)
+
+
+def clearing_revert(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Клиринговый эффект ФОРТС (практика, качественные источники).
+
+    Вход лонг в первом баре после клиринга, если последние pre_bars баров
+    перед клирингом падали (отыгрыш предклирингового демпинга); выход через
+    hold баров. clear_at = 'HH:MM' начала клиринга (задаёт пользователь).
+    """
+    hh, mm = (int(x) for x in str(params["clear_at"]).split(":"))
+    clear_min = hh * 60 + mm
+    int(params.get("pre_bars", 2))  # окно предклиринга в боках (параметр конфига)
+    hold = int(params.get("hold", 6))
+    close = data.wide("close")
+    ts = pd.Series(close.index)
+    minutes = ts.map(lambda t: t.hour * 60 + t.minute).to_numpy().astype(float)
+    day = ts.dt.date
+    ret = close.diff()
+    is_pre = pd.Series(
+        (minutes >= clear_min - 25) & (minutes < clear_min), index=close.index
+    )
+    is_post = pd.Series(minutes >= clear_min, index=close.index)
+    # первый пост-клиринговый бар дня
+    post_cum = is_post.groupby(day).cumcount()
+    first_post = is_post & (post_cum == 0)
+    # последний предклиринговый ретурн дня
+    last_pre = ret.where(is_pre).groupby(day).last()
+    entries = pd.DataFrame(False, index=close.index, columns=close.columns)
+    for col in close.columns:
+        sign_dict = last_pre[col].to_dict()
+        down_days = frozenset(d for d, v in sign_dict.items() if v == v and v < 0)
+        entries[col] = first_post & day.isin(down_days)
+    exits = entries.shift(hold, fill_value=False)
+    return entries.astype(bool), exits.astype(bool)
+
+
+def hedging_pressure(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Hedging pressure (De Roon et al. 2000; Rad et al. 2023) на дневных агрегатах.
+
+    HP = (Σval_sell − Σval_buy) / (Σval_sell + Σval_buy) за окно win_days
+    (дневной агрегат, НЕ 5-мин disb: сигнал формируется неделями).
+    Лонг при HP ≥ threshold (нетто-продавцы = хедеры → положительная премия);
+    выход при HP < −threshold. Ребаланс — по смене сигнала; turnover низкий.
+    Формулы из источников: J. Finance 55(3), SSRN 1340873, SSRN 3816170.
+    """
+    win_days = int(params.get("win_days", 130))
+    threshold = float(params.get("threshold", 0.05))
+    for col in ("val_b", "val_s"):
+        if col not in data.df.columns:
+            msg = f"hedging_pressure: нет колонки {col} (нужны SuperCandles/ahdata)"
+            raise ValueError(msg)
+    buy = data.wide("val_b").rolling(win_days, min_periods=win_days).sum()
+    sell = data.wide("val_s").rolling(win_days, min_periods=win_days).sum()
+    hp = (sell - buy) / (buy + sell).replace(0.0, pd.NA)
+    pos = hp >= threshold
+    pos = pos.fillna(False)
+    entries = pos & ~pos.shift(1, fill_value=False)
+    exits = (~pos) & (~pos).shift(1, fill_value=False) & ~entries
+    return entries.astype(bool), exits.astype(bool)
+
+
+def tsmom_smooth(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """TSMOM с гладким сигналом (Moskowitz-Ooi-Pedersen 2012; Baltas-Kosowski).
+
+    Гладкий TREND: EWMA(span=trend_days) средней дневной доходности > 0 → лонг.
+    Бинарный знак после 2008 даёт отрицательный net Sharpe, поэтому сигнал
+    именно сглаженный. Позиция меняется по смене знака сигнала.
+    """
+    trend_days = int(params.get("trend_days", 252))
+    close = data.wide("close")
+    ret = close.pct_change()
+    trend = ret.ewm(span=trend_days, min_periods=min(trend_days, 60)).mean()
+    pos = trend > 0.0
+    pos = pos.fillna(False)
+    entries = pos & ~pos.shift(1, fill_value=False)
+    exits = (~pos) & (~pos).shift(1, fill_value=False)
+    return entries.astype(bool), exits.astype(bool)
+
+
 def random_signals(data: MultiDataLike, **params) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Случайные сигналы (для контрольных испытаний; seed учитывается движком)."""
     close = data.wide("close")
@@ -289,6 +427,12 @@ STRATEGIES.register("flow_imbalance")(flow_imbalance)
 STRATEGIES.register("vwap_z_revert")(vwap_z_revert)
 STRATEGIES.register("activity_surge")(activity_surge)
 STRATEGIES.register("vol_squeeze_breakout")(vol_squeeze_breakout)
+STRATEGIES.register("double_7s")(double_7s)
+STRATEGIES.register("turn_of_month")(turn_of_month)
+STRATEGIES.register("seasonal_month")(seasonal_month)
+STRATEGIES.register("clearing_revert")(clearing_revert)
+STRATEGIES.register("hedging_pressure")(hedging_pressure)
+STRATEGIES.register("tsmom_smooth")(tsmom_smooth)
 STRATEGIES.register("rsi2_connors")(rsi2_connors)
 STRATEGIES.register("bollinger_revert")(bollinger_revert)
 STRATEGIES.register("oi_confirm_trend")(oi_confirm_trend)

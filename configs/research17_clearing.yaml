@@ -1,0 +1,33 @@
+name: research17_5min_clearing_forts
+seed: 42
+source:
+  type: ahdata
+  path: data/raw/ahdata
+  datasets: [candles]
+data:
+  tickers: [NG, BR, GL, CNY]
+  tf: 5min
+  start: 2024-01-01
+strategy:
+  name: clearing_revert
+  params:
+    clear_at: 19:05
+    pre_bars: 2
+grid:
+  params:
+    hold: [6, 12]
+    clear_at: ["14:05", "19:05"]
+costs:
+  fees: 0.0005
+  slippage: 0.0002
+optimize:
+  metric: sharpe
+  oos_from: 2025-07-01
+  verdict:
+    n_paths: 50
+    levels:
+      WEAK: 80.0
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0
+      max_oos_decay: 0.9

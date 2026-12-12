@@ -1,0 +1,32 @@
+name: research15_daily_tom_portfolio
+seed: 42
+source:
+  type: ahdata
+  path: data/raw/ahdata
+  datasets: [candles]
+data:
+  tickers: [SBER, NG, BR, GL, CNY]
+  tf: 1D
+  start: 2024-01-01
+strategy:
+  name: turn_of_month
+  params:
+    post_days: 3
+grid:
+  params:
+    post_days: [3, 4]
+    trend_win: [0, 100]
+costs:
+  fees: 0.0005
+  slippage: 0.0002
+optimize:
+  metric: sharpe
+  oos_from: 2025-07-01
+  verdict:
+    n_paths: 50
+    levels:
+      WEAK: 80.0
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0
+      max_oos_decay: 0.9

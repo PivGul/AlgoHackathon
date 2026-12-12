@@ -1,0 +1,32 @@
+name: research16_daily_seasonal_gl
+seed: 42
+source:
+  type: ahdata
+  path: data/raw/ahdata
+  datasets: [candles]
+data:
+  tickers: [GL]
+  tf: 1D
+  start: 2024-01-01
+strategy:
+  name: seasonal_month
+  params:
+    entry_month: 1
+    exit_month: 2
+grid:
+  params:
+    exit_month: [2, 3]
+costs:
+  fees: 0.0005
+  slippage: 0.0002
+optimize:
+  metric: sharpe
+  oos_from: 2025-07-01
+  verdict:
+    n_paths: 50
+    levels:
+      WEAK: 80.0
+      MODERATE: 95.0
+      STRONG: 99.0
+      min_deflated_sharpe: 0.0
+      max_oos_decay: 0.9
